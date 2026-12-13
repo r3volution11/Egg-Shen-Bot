@@ -243,7 +243,7 @@ To make a secret, run:
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-The included PM2 config (`ecosystem.config.js`) also sets `NODE_ENV=production`, which makes the form's login cookie HTTPS-only and keeps debug lines out of the logs. See [Installation › NODE_ENV](/installation#node-env) for everything it changes, and [The Web Pages](/installation#the-web-pages) for the paths to forward and why the bot's port should stay closed.
+The included PM2 config (`ecosystem.config.js`) also sets `NODE_ENV=production`, which keeps debug lines out of the logs. See [Installation › NODE_ENV](/installation#node-env) for everything it changes, and [The Web Pages](/installation#the-web-pages) for the paths to forward and why the bot's port should stay closed.
 
 ## Security
 

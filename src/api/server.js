@@ -1,4 +1,5 @@
 import express from 'express';
+import { STATUS_CODES } from 'http';
 import cors from 'cors';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import cookieParser from 'cookie-parser';
@@ -149,6 +150,41 @@ async function loadEventChannelSelections() {
  * @param {Client} client - Discord.js client instance
  * @returns {express.Application} Express app instance
  */
+/**
+ * Whether a login cookie is HTTPS-only: whenever the request came in over
+ * https. Behind nginx on this machine (trust proxy 'loopback'), req.secure
+ * reads the X-Forwarded-Proto it passes.
+ *
+ * It used to follow NODE_ENV === 'production' alone, and Shudder's bot was
+ * started with plain `pm2 start src/index.js`, which sets no NODE_ENV: both
+ * cookies, the 24-hour login among them, went out without Secure, and with
+ * no HSTS a first visit to http:// could carry them in the clear (found
+ * 2026-12-13). NODE_ENV=production still forces it, for a proxy this can't
+ * see is https.
+ */
+function secureCookie(req) {
+  return req.secure || process.env.NODE_ENV === 'production';
+}
+
+/**
+ * The last word on any error a route didn't answer itself: a malformed JSON
+ * body, one over the size limit, a route that threw. Just the status and its
+ * standard text, never the error.
+ *
+ * Without this, Express's own handler answers, and outside NODE_ENV=production
+ * it sends the stack trace: on Shudder (no NODE_ENV) a malformed body to
+ * /api/event-request came back with the bot's file paths and library
+ * internals (found 2026-12-13). Client mistakes (4xx) aren't logged; they're
+ * mostly scanners. Anything else is, in full, for us.
+ */
+export function apiErrorHandler(err, req, res, next) {
+  const status = Number(err?.status || err?.statusCode);
+  const code = status >= 400 && status < 600 ? status : 500;
+  if (code >= 500) console.error(`[API] Unhandled error on ${req.method} ${req.path}:`, err);
+  if (res.headersSent) return next(err);
+  return res.status(code).json({ error: STATUS_CODES[code] || 'Error' });
+}
+
 /**
  * What a browser gets from the login callback when the login can't be
  * finished: a plain page saying so, with a way back. The link is relative
@@ -358,7 +394,7 @@ export function createApiServer(client) {
     const { state, nonce } = createOAuthState({ guildId, origin });
     res.cookie(OAUTH_STATE_COOKIE, nonce, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: secureCookie(req),
       // Lax still sends it on the top-level redirect back from discord.com
       sameSite: 'lax',
       maxAge: OAUTH_STATE_MAX_AGE_MS,
@@ -477,7 +513,7 @@ export function createApiServer(client) {
       // Set cookie and redirect back to form
       res.cookie(SESSION_COOKIE, sessionToken, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
+        secure: secureCookie(req),
         sameSite: 'lax',
         maxAge: SESSION_MAX_AGE_MS
       });
@@ -1500,7 +1536,10 @@ export function createApiServer(client) {
   app.use((req, res) => {
     res.status(404).json({ error: 'Endpoint not found' });
   });
-  
+
+  // Errors, last of all (four arguments is how Express knows): never the stack
+  app.use(apiErrorHandler);
+
   return app;
 }
 

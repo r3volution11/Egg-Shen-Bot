@@ -269,13 +269,14 @@ pm2 restart egg-shen-bot --update-env
 
 ### NODE_ENV
 
-Set `NODE_ENV=production` on a live server. PM2's `ecosystem.config.js` does it for you; plain `npm start` doesn't, so without PM2 start it with `NODE_ENV=production npm start`. With `production`:
+Set `NODE_ENV=production` on a live server. PM2's `ecosystem.config.js` does it for you; plain `npm start` (or `pm2 start src/index.js`) doesn't, so start it with `NODE_ENV=production npm start` instead. With `production`, DEBUG entries aren't written to the log files (see [Logging › Severity Levels](/features/logging#severity-levels)). With anything else, or nothing, every log level is written.
 
-- The event request form's login cookie is only sent over HTTPS
-- DEBUG entries aren't written to the log files (see [Logging › Severity Levels](/features/logging#severity-levels))
-- A web request that fails in a way the bot doesn't handle itself, such as a malformed request body, gets a bare error message, not one showing the error's internals
+Two protections don't depend on it:
 
-With anything else, or nothing, the bot runs as in development: the login cookie works over plain `http://`, as on `localhost`, and every log level is written. Don't use `NODE_ENV=test` outside the test suites: it also opens a route that lets anyone reset their own web rate limits.
+- **The login cookies are HTTPS-only whenever a page is served over HTTPS**, read from the `X-Forwarded-Proto` your proxy passes. Over plain `http://`, as on `localhost`, they still work. `NODE_ENV=production` forces HTTPS-only, for a proxy the bot can't tell is HTTPS (one on another machine).
+- **A web request that fails in a way the bot doesn't handle itself**, such as a malformed request body, gets only its status (`{"error": "Bad Request"}`), never the error's internals.
+
+Don't use `NODE_ENV=test` outside the test suites: it also opens a route that lets anyone reset their own web rate limits.
 
 ### Back Up the Bot's Data
 
@@ -330,6 +331,16 @@ location /quotes-assets/ {
 ```
 
 The [event request setup](/features/event-requests#step-3-deploy-the-web-form) shows the `/api/` block, and the [setup form's page](/commands/brackets/import#getting-started) the tournament setup ones.
+
+### Use HTTPS, and Say So
+
+Serve the pages over HTTPS, send plain `http://` to it, and add an HSTS header to the domain's HTTPS `server` block, so a browser that has been once never sends a login cookie over plain `http://` again:
+
+```nginx
+add_header Strict-Transport-Security "max-age=31536000" always;
+```
+
+Put it in the `server` block, beside any other `add_header` lines, not inside a `location`: nginx drops every `server`-level `add_header` from a `location` that has one of its own. Only add it once HTTPS works and renews by itself (Certbot does). For a year after a visit, the browser refuses the site outright if its certificate fails, with no way to click past.
 
 ### Keep the Bot's Port Private
 

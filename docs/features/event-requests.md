@@ -146,7 +146,7 @@ The form's files are in `public/`. Build them and make a ready-to-serve copy for
 
    The bot believes `X-Forwarded-For` only from a proxy on the same machine, and takes the address that proxy added, so `$proxy_add_x_forwarded_for` works too. Run the proxy on the bot's machine, and keep the bot's port closed to the outside: see [Installation › Keep the Bot's Port Private](/installation#keep-the-bot-s-port-private). [The Web Pages](/installation#the-web-pages) also lists the paths the tournament setup form and the quotes editor need.
 
-5. Use HTTPS.
+5. Use HTTPS, with an HSTS header: see [Installation › Use HTTPS, and Say So](/installation#use-https-and-say-so).
 
 The full walkthrough, including themes and several domains, is in the [setup guide](https://github.com/r3volution11/Egg-Shen-Bot/blob/main/EVENT_REQUEST_SETUP.md).
 
@@ -514,7 +514,8 @@ These are separate from the bot's [rate limits for commands](/features/rate-limi
 - ✅ Session-based login (24-hour expiration), with a signed cookie: it can't be edited or forged to claim another member
 - ✅ Each login is tied to the browser that started it, with a one-time value in a cookie that lasts 10 minutes. Nobody can send a member a link that logs them in as someone else
 - ✅ Requests are made as whoever is logged in; the form can't submit on someone else's behalf
-- ✅ HTTP-only cookies, marked secure when `NODE_ENV=production`
+- ✅ HTTP-only cookies, HTTPS-only whenever the form is served over HTTPS
+- ✅ A request that fails gets only its status back, never the error's internals
 - ✅ CORS protection
 - ✅ Rate limiting
 - ✅ Requests nobody approves or denies expire after 7 days

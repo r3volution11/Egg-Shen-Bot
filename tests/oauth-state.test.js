@@ -98,8 +98,8 @@ describe('the login routes', () => {
   });
 
   /** The form's Log in button: the state for Discord, and the browser's cookie */
-  async function startLogin(host = 'shudderdrivein.com') {
-    const response = await request(app).get('/api/auth/discord?guildId=guild-1').set('Host', host).set('X-Forwarded-Proto', 'https');
+  async function startLogin(host = 'shudderdrivein.com', { proto = 'https' } = {}) {
+    const response = await request(app).get('/api/auth/discord?guildId=guild-1').set('Host', host).set('X-Forwarded-Proto', proto);
     const setCookie = response.headers['set-cookie'].find(c => c.startsWith(`${OAUTH_STATE_COOKIE}=`));
     return {
       state: new URL(response.headers.location).searchParams.get('state'),
@@ -121,6 +121,27 @@ describe('the login routes', () => {
     expect(setCookie).toMatch(/SameSite=Lax/i);
     expect(setCookie).toMatch(/Path=\/api\/auth\/discord(;|$)/);
     expect(setCookie).toMatch(/Max-Age=600/);
+  });
+
+  test('over https both login cookies are Secure, with no NODE_ENV needed', async () => {
+    // Shudder runs with no NODE_ENV (plain `pm2 start src/index.js`), and
+    // Secure used to follow NODE_ENV alone. The suite runs as NODE_ENV=test.
+    expect(process.env.NODE_ENV).not.toBe('production');
+    const { state, cookie, setCookie } = await startLogin();
+    expect(setCookie).toMatch(/;\s*Secure/i);
+
+    const response = await request(app)
+      .get(`/api/auth/discord/callback?code=real-code&state=${encodeURIComponent(state)}`)
+      .set('Cookie', cookie)
+      .set('X-Forwarded-Proto', 'https');
+    const session = response.headers['set-cookie'].find(c => c.startsWith(`${SESSION_COOKIE}=`));
+    expect(session).toMatch(/;\s*Secure/i);
+    expect(session).toMatch(/HttpOnly/i);
+  });
+
+  test('over plain http (localhost, a self-hosted test box) they still work: no Secure', async () => {
+    const { setCookie } = await startLogin('localhost:3000', { proto: 'http' });
+    expect(setCookie).not.toMatch(/;\s*Secure/i);
   });
 
   test('a real login: back to the form, logged in, and the one-time cookie cleared', async () => {

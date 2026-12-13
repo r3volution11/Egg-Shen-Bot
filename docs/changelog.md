@@ -9,6 +9,39 @@ All notable changes to Egg Shen Bot will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 2.77.2 - 2026-12-13
+
+### Fixed
+- **The web form's login cookies are now HTTPS-only.** They were meant to be on a live server already, but that depended on a setting the bot isn't always started with. They're now HTTPS-only whenever a page is served over HTTPS, however the bot was started.
+- **A broken request to the web pages no longer shows the bot's internals.** A malformed request used to get back the error's full technical detail, including file paths on the server. Now it gets just the error itself, such as "Bad Request".
+- **Browsers are told to always use HTTPS for the bot's sites.** Plain `http://` links already sent you to the secure site. Now, after your first visit, your browser goes straight to HTTPS without trying plain `http://` first. If you host your own bot, [Installation › Use HTTPS, and Say So](/installation#use-https-and-say-so) shows the one line to add.
+
+### Developer
+- **Cause:** production runs `pm2 start src/index.js`, not `ecosystem.config.js`, so `NODE_ENV` is unset. That left two things off:
+  - Both cookies, `oauth_state` and `discord_session`, were set with `secure: NODE_ENV === 'production'`, so neither was Secure.
+  - Express's default error handler only hides the stack when `NODE_ENV=production`. A `curl -X POST` of malformed JSON to `https://shudderdrivein.com/api/event-request` got back an HTML stack trace with `/opt/discord-bot/node_modules/...` paths.
+- **Why not set `NODE_ENV` instead:** it also drops DEBUG lines from Shudder's logs. And self-hosters start the bot every way there is, so the code shouldn't depend on it.
+- **`src/api/server.js`:**
+  - `secureCookie(req)` is `req.secure || NODE_ENV === 'production'`. With `trust proxy 'loopback'`, `req.secure` reads the `X-Forwarded-Proto` from nginx on the same machine. Plain `http://localhost` keeps working.
+  - `apiErrorHandler` is now the last middleware:
+    - It answers `{ error: STATUS_CODES[code] }`, using the error's own 4xx/5xx status or 500.
+    - It logs only 5xx errors, with the stack.
+    - It hands on to `next` if headers were already sent.
+- **nginx (Shudder's server, not in the repo):**
+  - Both site files get `add_header Strict-Transport-Security "max-age=31536000" always;` in the HTTPS `server` block, beside the other security headers.
+  - No `includeSubDomains`, since not every subdomain serves HTTPS, and no `preload`.
+- **Tests:**
+  - `tests/oauth-state.test.js`: both cookies are Secure over https with no `NODE_ENV`, and not Secure over plain http.
+  - `tests/api-error-handler.test.js` (new):
+    - Malformed JSON gets a 400 with no internals, and an oversized body a 413, both through the real routes.
+    - Unit tests: 5xx is logged and 4xx isn't, an odd status reads as 500, and `headersSent` is handed on.
+- **Break-tested (2):** removing the handler, and `secureCookie` reading only `NODE_ENV`.
+- **Docs:**
+  - `docs/installation.md`: what `NODE_ENV` still does, and a new HSTS section.
+  - `docs/api-keys.md`.
+  - `docs/features/event-requests.md`.
+- **Deploy:** restart only, plus `nginx -t && systemctl reload nginx` for HSTS.
+
 ## 2.77.1 - 2026-12-13
 
 ### Fixed
