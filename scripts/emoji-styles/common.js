@@ -301,15 +301,21 @@ export function finish(body, { outline = '#0a0a0a', width = 5.5, halo = null, ha
 
 const BAR_PARTS = ['l', 'm', 'r'];
 const BAR_FILLS = ['g', 'o', 'y', 'b', 'p', 's', 'e'];
+// The scrubber (emojiKit's player family): filled caps, middles and the
+// three knob pieces in each colour, then the uncoloured groove
+const SCRUB_FILLS = ['g', 'y', 'o', 'b', 's'];
+const SCRUB_PARTS = ['l', 'm', 'k', 'a', 'z'];
+const SCRUB_GROOVE = ['m', 'r'];
 
 /**
  * A style: painters keyed by kit code, each drawing on the 128 grid.
  * A painter may carry `post` (finish() options merged over the style's).
- * The 21 bar codes are generated from `bar(part, fill, ctx)`.
+ * The 21 bar codes are generated from `bar(part, fill, ctx)`, and the 27
+ * scrubber codes from `scrubber(part, fill, ctx)` (fill 'e' = the groove).
  *
  * Returns { id, name, codes, render(code) → finished 128 px canvas }.
  */
-export function createStyle({ id, name, post = {}, barPost = null, bar, icons }) {
+export function createStyle({ id, name, post = {}, barPost = null, bar, scrubber, icons }) {
   const painters = { ...icons };
   if (bar) {
     for (const f of BAR_FILLS) {
@@ -319,6 +325,15 @@ export function createStyle({ id, name, post = {}, barPost = null, bar, icons })
         painters[`b${f}${p}`] = fn;
       }
     }
+  }
+  if (scrubber) {
+    const add = (p, f) => {
+      const fn = (ctx) => scrubber(p, f, ctx);
+      fn.post = barPost;
+      painters[`p${f}${p}`] = fn;
+    };
+    for (const f of SCRUB_FILLS) for (const p of SCRUB_PARTS) add(p, f);
+    for (const p of SCRUB_GROOVE) add(p, 'e');
   }
   const cache = new Map();
   function render(code) {

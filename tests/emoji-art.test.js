@@ -114,6 +114,32 @@ describe('built PNGs', () => {
     }
     expect(wrong).toEqual([]);
   });
+
+  test('scrubber pieces join too, and the knob stays clear of the edges', async () => {
+    // The same rule for the scrubber's thinner track: whatever sits on a
+    // piece (energy, groove, the knob) its joining edges cover the same rows
+    // as a plain middle's, so ▶️ ━━━●─── reads as one track. A knob that
+    // reached an edge would show as a notch where the next piece starts.
+    const edgeAlpha = async (code, x) => {
+      const { data, width } = await pixels(code);
+      return Array.from({ length: 128 }, (_, y) => data[(y * width + x) * 4 + 3]);
+    };
+    const reference = await edgeAlpha('pem', 0);
+    const solid = reference.filter(a => a > 250).length;
+    expect(solid).toBeGreaterThan(40); // the track really is there…
+    expect(solid).toBeLessThan((await edgeAlpha('bgm', 0)).filter(a => a > 250).length); // …and thinner than a meter bar
+    const wrong = [];
+    for (const code of codes.filter(c => KIT_CODES[c].family === 'player')) {
+      const part = code[2];
+      const edges = { l: [127], a: [127], z: [0], r: [0] }[part] || [0, 127];
+      for (const x of edges) {
+        const alpha = await edgeAlpha(code, x);
+        const off = alpha.findIndex((a, y) => Math.abs(a - reference[y]) > 8);
+        if (off >= 0) wrong.push(`${code} x=${x}: row ${off} alpha ${alpha[off]}, expected ${reference[off]}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
 });
 
 describe('manifest.json', () => {

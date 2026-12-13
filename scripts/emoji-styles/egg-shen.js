@@ -13,7 +13,9 @@
  *
  * Bars are a carved stone channel that fills with crackling energy (empty:
  * a dark groove); the end caps carry a logo stud whose gem lights when that
- * end is full. Ticks: a jade stud lit (done) or dark (not yet). Nights are
+ * end is full. The scrubber is a video player's bar in the same stone: a
+ * thinner track with rounded ends and a round knob holding an orb of the
+ * energy's colour. Ticks: a jade stud lit (done) or dark (not yet). Nights are
  * paper lanterns: lit red (played), lit with Egg Shen's blue-white spirit
  * fire (saved by a night light — the Night Light item is that lantern),
  * unlit (missed), half-lit (tonight).
@@ -236,6 +238,89 @@ function cap(ctx, x, E) {
   const path = () => rrect(ctx, x, 10, 38, 108, 10);
   stone(ctx, path, [x, 10, x + 38, 118], 31 + x, { cracked: false });
   stud(ctx, x + 19, 64, 18, 10, E ? E.gem : DEAD, !!E, 40 + x);
+}
+
+// ---------------------------------------------------------------- scrubber
+
+/**
+ * A video player's progress bar, carved: a thinner stone track than the
+ * meter bars (so it reads as a scrubber, not a meter) with rounded ends, an
+ * energy channel up to the knob and a dark smoky groove after it. The knob
+ * is a round stone setting holding an orb of the energy's own colour, taller
+ * than the track, as a playhead is. Same seam rule as the bars: vertical
+ * gradients at every joining edge, and the bolt crosses them on one row.
+ */
+const ST = 35; const SB = 93; const ET = 44; const EB = 84;
+const SCRUB_L = 22; const SCRUB_R = 106; // the track's rounded ends, on the caps
+const SCRUB_KNOB_X = { k: 64, a: SCRUB_L + (SB - ST) / 2, z: SCRUB_R - (SB - ST) / 2 };
+
+function scrubber(p, f, ctx) {
+  const roundL = p === 'l' || p === 'a';
+  const roundR = p === 'r' || p === 'z';
+  const x0 = roundL ? SCRUB_L : -6;
+  const x1 = roundR ? SCRUB_R : 134;
+  const sr = (SB - ST) / 2; const er = (EB - ET) / 2; const inset = ET - ST;
+  const radii = (r) => [roundL ? r : 0, roundR ? r : 0, roundR ? r : 0, roundL ? r : 0];
+  const track = () => { ctx.beginPath(); ctx.roundRect(x0, ST, x1 - x0, SB - ST, radii(sr)); };
+  const cx0 = roundL ? x0 + inset : x0; const cx1 = roundR ? x1 - inset : x1;
+  const channel = () => { ctx.beginPath(); ctx.roundRect(cx0, ET, cx1 - cx0, EB - ET, radii(er)); };
+  const E = f === 'e' ? null : ENERGY[f];
+  // Where the energy runs: all of a filled piece, the left half of a knob
+  // piece (the knob hides the join), none of the start or the groove
+  const energyTo = !E || p === 'a' ? cx0 : p === 'k' ? 64 : cx1;
+
+  // the stone
+  fill(ctx, track, lin(ctx, 0, ST, 0, SB, [[0, STONE[1]], [0.14, STONE[2]], [0.3, STONE[3]], [0.74, STONE[3]], [0.88, STONE[2]], [1, STONE[4]]]));
+  clip(ctx, track, () => {
+    grain(ctx, x0, ST, x1 - x0, SB - ST, { seed: 61 + p.charCodeAt(0), n: 450, size: 1.6, light: 0.16, dark: 0.3 });
+    ctx.fillStyle = PALE; ctx.fillRect(x0, ST, x1 - x0, 3);
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(x0, SB - 3, x1 - x0, 3);
+  });
+
+  clip(ctx, channel, () => {
+    // the groove, everywhere the energy hasn't reached
+    if (energyTo < cx1) {
+      ctx.fillStyle = lin(ctx, 0, ET, 0, EB, [[0, '#010202'], [0.55, '#06100a'], [1, '#0d1c13']]);
+      ctx.fillRect(energyTo, ET, cx1 - energyTo, EB - ET);
+      // a faint smoke ribbon whose period is one segment, so it runs on
+      // unbroken through every seam (see the bars)
+      ctx.beginPath();
+      for (let x = x0; x <= x1; x += 2) {
+        const y = 64 + 2.5 * Math.sin((x / 128) * TAU);
+        x === x0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = rgba('#2c7a48', 0.16); ctx.lineWidth = 7; ctx.stroke();
+    }
+    // the energy
+    if (energyTo > cx0) {
+      ctx.fillStyle = lin(ctx, 0, ET, 0, EB, [[0, E.dark], [0.3, E.mid], [0.5, E.light], [0.7, E.mid], [1, E.dark]]);
+      ctx.fillRect(cx0, ET, energyTo - cx0, EB - ET);
+      clip(ctx, () => { ctx.beginPath(); ctx.rect(cx0, ET, energyTo - cx0, EB - ET); }, () => {
+        const pts = boltPoints(rng(70 + p.charCodeAt(0)), roundL ? cx0 + 6 : 0, 64, Math.min(energyTo, 128), 64, { steps: 5, amp: 5 });
+        if (!roundL) pts.unshift([-8, 64]);
+        if (energyTo >= cx1 && !roundR) pts.push([136, 64]);
+        drawBolt(ctx, pts, { glow: E.dark, mid: E.light, core: E.core, width: 1.2, glowAlpha: 0.25 });
+      });
+    }
+  });
+  // the channel's carved edges
+  clip(ctx, track, () => {
+    ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(x0, ET - 2, x1 - x0, 3);
+    ctx.fillStyle = 'rgba(214,212,196,0.55)'; ctx.fillRect(x0, EB, x1 - x0, 2);
+  });
+
+  if (SCRUB_KNOB_X[p] !== undefined) scrubKnob(ctx, SCRUB_KNOB_X[p], E);
+}
+
+/** The playhead: a round stone setting, an orb of the energy's colour */
+function scrubKnob(ctx, cx, E) {
+  const R = 35; const r = 27;
+  stone(ctx, () => circle(ctx, cx, 64, R), [cx - R, 64 - R, cx + R, 64 + R], 80 + Math.round(cx), { cracked: false, bev: 3 });
+  circle(ctx, cx, 64, r + 2.5); ctx.fillStyle = '#0b0c0b'; ctx.fill();
+  circle(ctx, cx, 64, r);
+  ctx.fillStyle = rad(ctx, cx - r * 0.3, 64 - r * 0.32, r * 1.4, [[0, E.core], [0.2, E.light], [0.58, E.mid], [1, E.dark]]);
+  ctx.fill();
+  glint(ctx, cx - r * 0.38, 64 - r * 0.42, r * 0.45, '#ffffff', 'rgba(255,255,255,0.5)');
 }
 
 // ---------------------------------------------------------------- ticks
@@ -2177,6 +2262,7 @@ export default createStyle({
   post: { outline: OUT, width: 5.5 },
   barPost: { outline: OUT, width: 5.5, glow: null, halo: null },
   bar,
+  scrubber,
   icons: {
     tk1: studTick(true), tk0: studTick(false),
     ntp: lanternTick('red'), nts: lanternTick('spirit'), ntm: lanternTick('dark'), ntt: lanternTick('half'),

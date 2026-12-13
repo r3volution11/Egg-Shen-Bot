@@ -263,7 +263,7 @@ Use only **one** of `label`, `movie`, or `tv` — providing more than one is rej
 - **Recovery from a bad auto-detected title:** If the event title the bot pulled from a Discord scheduled event doesn't match anything, you're never stuck with the wrong title — a **🔎 Search** button lets you type the correct one and search again, as many times as needed — see [Auto-Detection Example](#start-a-timer) below
 - **Automatic watch history logging:** When the timer stops (by hand or on its own), it's logged to the server's watch history if its title is found on TMDB. If it isn't, the stop card has a button to log it by hand
 - A short countdown before it starts, posted in the channel
-- Shows the remaining time when it has a duration
+- A **▶️ NOW PLAYING** card when it starts. When the runtime is known, the card shows how long it runs as an empty progress bar: `▶️ ●────────── 1h 59m`. The card isn't updated as the film plays; [`/timer status`](#check-timer-status) shows how far in you are
 
 **Examples:**
 ```
@@ -332,16 +332,23 @@ If TMDB doesn't have a specific runtime for one of the episodes, the show's aver
 /timer check
 ```
 
-Answers the one question people actually ask — how far in are we — in two lines:
+Answers the one question people actually ask — how far in are we — with a progress bar like a video player's:
 
 ```
-⏱️ Timer: The Covenant (2006)
-Elapsed: 2h 43m 32s    Duration: 1h 47m
+⏱️ Timer: The Thing (1982)
+▶️ ━━━━━━━●──────────────  1h 17m left
+Elapsed: 42m 10s    Duration: 1h 59m
 ```
 
-Elapsed time carries seconds, since that's the number people sync a watch party against.
+The bar fills up to a round knob at how far in you are, with the time left beside it:
 
-**Duration only appears when the bot actually knows the runtime** — from a title lookup or a duration you typed. A timer running on the server's auto-stop cap shows elapsed time alone: that cap is a backstop against a timer running forever, not a statement about how long the film is, and showing it would answer "when does this end?" with an unrelated number. A paused timer says so.
+- **Blue** while it plays
+- **Gold** with ⏸️ while paused, held exactly where you paused (time spent on a break never moves it)
+- **Orange** once the timer has run past its duration
+
+Elapsed time carries seconds, since that's the number people sync a watch party against. The bar is drawn when you ask; run `/timer status` again for an up-to-date one.
+
+**The bar and Duration only appear when the bot actually knows the runtime** — from a title lookup or a duration you typed. A timer running on the server's auto-stop cap shows elapsed time alone, in two lines: that cap is a backstop against a timer running forever, not a statement about how long the film is, and showing it would answer "when does this end?" with an unrelated number. A paused timer says so.
 
 **Parameters:**
 - `public` (optional) - Show this to everyone in the channel (default: true — set `false` to keep it to yourself)

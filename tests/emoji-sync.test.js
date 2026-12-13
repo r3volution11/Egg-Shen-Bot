@@ -191,14 +191,14 @@ describe('startEmojiKit', () => {
     const m = fakeManager();
     expect(await startEmojiKit(client(m), { mode: 'off', manifest: manifestWith() })).toBeNull();
     expect(m.fetch).not.toHaveBeenCalled();
-    expect(liveKit().ready).toEqual({ bar: false, tick: false, icon: false });
+    expect(liveKit().ready).toEqual({ bar: false, tick: false, icon: false, player: false });
   });
 
   test('everything uploaded: the kit is drawing custom emoji before startup continues', async () => {
     const manifest = manifestWith();
     const m = fakeManager(uploaded(manifest));
     await startEmojiKit(client(m), { mode: 'auto', manifest });
-    expect(liveKit().ready).toEqual({ bar: true, tick: true, icon: true });
+    expect(liveKit().ready).toEqual({ bar: true, tick: true, icon: true, player: true });
     expect(liveKit().e('coin')).toBe(`<:es_coin_ab12:${m.emojis.find(e => e.name === 'es_coin_ab12').id}>`);
     expect(m.create).not.toHaveBeenCalled();
   });
@@ -211,7 +211,23 @@ describe('startEmojiKit', () => {
     await new Promise(r => setTimeout(r, 0));
     for (let i = 0; i < 20 && !liveKit().ready.icon; i++) await new Promise(r => setTimeout(r, 5));
     expect(m.emojis).toHaveLength(codes.length);
-    expect(liveKit().ready).toEqual({ bar: true, tick: true, icon: true });
+    expect(liveKit().ready).toEqual({ bar: true, tick: true, icon: true, player: true });
+  });
+
+  test('a new family going up leaves the families already there drawn', async () => {
+    // The upgrade that added the scrubber: every server already had the bars,
+    // ticks and icons, and restarted with 27 new codes in the manifest. Its
+    // cards must keep their custom bars for the minutes the scrubber takes to
+    // upload — which is why the scrubber is a family of its own.
+    const manifest = manifestWith();
+    const scrubber = codes.filter(c => KIT_CODES[c].family === 'player');
+    expect(scrubber.length).toBe(27);
+    const before = uploaded(manifest).filter(e => !scrubber.includes(parseKitName(e.name).code));
+    const m = fakeManager(before, { failCreate: () => Object.assign(new Error('rate limited'), { status: 429 }) });
+    await startEmojiKit(client(m), { mode: 'auto', manifest, png });
+    expect(liveKit().ready).toEqual({ bar: true, tick: true, icon: true, player: false });
+    expect(liveKit().bar(5, 10)).toMatch(/^(<:es_b[a-z]{2}_ab12:\d+>){10}$/);
+    expect(liveKit().scrubber(5, 10)).toBe('🟦🟦🟦🟦🟦🔘⬜⬜⬜⬜');
   });
 
   test('no manifest built: plain emoji, no requests', async () => {

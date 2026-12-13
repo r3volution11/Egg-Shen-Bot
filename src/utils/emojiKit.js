@@ -11,10 +11,13 @@
  * finishes — or on an install where it's switched off — everything falls
  * back to plain emoji, and every card still reads correctly.
  *
- * Readiness goes by *family* (bars, ticks, icons): a family is drawn with
- * custom emoji only when every one of its codes is uploaded. A bar must
- * never mix a custom left cap with plain squares, and one failed icon
- * upload mustn't drop the bars back to plain.
+ * Readiness goes by *family* (bars, ticks, icons, the player's scrubber):
+ * a family is drawn with custom emoji only when every one of its codes is
+ * uploaded. A bar must never mix a custom left cap with plain squares, and
+ * one failed icon upload mustn't drop the bars back to plain. The scrubber
+ * is its own family for the same reason: when it was added, servers already
+ * had every bar uploaded, and its new pieces going up mustn't take the bars
+ * down with them while they do.
  *
  * Every graphic carries its number in text beside it (`07/10`, `82%`):
  * screen readers read a custom emoji by its name, and the fallback has to
@@ -30,6 +33,8 @@ export const MAX_EMOJI_MARKUP = 37;
 const BAR_COLOURS = { green: 'g', orange: 'o', gold: 'y', blue: 'b', purple: 'p', grey: 's' };
 /** Plain squares for each bar colour (a muted bar keeps its colour) */
 const SQUARE = { g: '🟩', o: '🟧', y: '🟨', b: '🟦', p: '🟪', s: '⬜', e: '⬜' };
+/** The scrubber's knob in plain emoji */
+const SCRUB_KNOB = '🔘';
 
 function barCodes() {
   const codes = {};
@@ -38,6 +43,29 @@ function barCodes() {
       codes[`b${c}${part}`] = { family: 'bar', fallback: SQUARE[c], label: `bar ${c}${part}` };
     }
   }
+  return codes;
+}
+
+/**
+ * The scrubber: a video player's progress bar, for anything with a set
+ * duration (a watch party's /timer status, how long is left to vote). A
+ * thin track that fills with energy up to a round knob, then a dark groove.
+ * Its own colours: blue is the playing timer, gold paused, orange over time
+ * or closing soon, green plenty of time left, grey closed.
+ */
+const SCRUB_COLOURS = { green: 'g', gold: 'y', orange: 'o', blue: 'b', grey: 's' };
+/** Knob pieces: on a middle segment, on the left cap (0%), on the right cap (100%) */
+const SCRUB_KNOBS = ['k', 'a', 'z'];
+
+function scrubberCodes() {
+  const codes = {};
+  for (const c of Object.values(SCRUB_COLOURS)) {
+    for (const part of ['l', 'm', ...SCRUB_KNOBS]) {
+      codes[`p${c}${part}`] = { family: 'player', fallback: SCRUB_KNOBS.includes(part) ? SCRUB_KNOB : SQUARE[c], label: `scrubber ${c}${part}` };
+    }
+  }
+  codes.pem = { family: 'player', fallback: SQUARE.e, label: 'scrubber groove' };
+  codes.per = { family: 'player', fallback: SQUARE.e, label: 'scrubber groove end' };
   return codes;
 }
 
@@ -51,6 +79,7 @@ const tick = (fallback, label) => ({ family: 'tick', fallback, label });
  */
 export const KIT_CODES = Object.freeze({
   ...barCodes(),
+  ...scrubberCodes(),
   // Ticks: a generic done/not-yet, and a night's state on the nights row
   tk1: tick('✅', 'done'), tk0: tick('⬜', 'not yet'),
   ntp: tick('🌕', 'played'), nts: tick('🔦', 'saved by a night light'),
@@ -96,7 +125,7 @@ export const KIT_CODES = Object.freeze({
 /** Each game's kit code ('foodfight' is too long to be a code) */
 export const GAME_KIT = Object.freeze({ potion: 'potion', foodfight: 'food', doom: 'doom', rescue: 'rescue', siege: 'siege' });
 
-export const FAMILIES = ['bar', 'tick', 'icon'];
+export const FAMILIES = ['bar', 'tick', 'icon', 'player'];
 
 /** A number as people read it: 1,234 and a real minus sign */
 export function formatNumber(n) {
@@ -125,6 +154,34 @@ export function filledSegments(value, max, width) {
   if (!(value > 0) || !(max > 0)) return 0;
   if (value >= max) return width;
   return Math.min(width - 1, Math.max(1, Math.round((value / max) * width)));
+}
+
+/**
+ * Which of `width` segments the scrubber's knob sits on: the first at the
+ * start, the last only once it's over (so a vote with a minute left never
+ * looks closed), and in between the nearest segment, as a video player
+ * places its playhead.
+ */
+export function knobIndex(value, max, width) {
+  if (!(value > 0) || !(max > 0)) return 0;
+  if (value >= max) return width - 1;
+  return Math.min(width - 2, Math.round((value / max) * (width - 1)));
+}
+
+/**
+ * The scrubber's piece codes, left to right: filled up to the knob, then
+ * the groove. Shared with scripts/build-emojis.js, so the contact sheet
+ * shows exactly what the bot posts.
+ */
+export function scrubberPieces(value, max, { width = 10, colour = 'blue' } = {}) {
+  const w = Math.max(2, width);
+  const c = SCRUB_COLOURS[colour] || 'b';
+  const k = knobIndex(value, max, w);
+  return Array.from({ length: w }, (_, i) => {
+    if (i === k) return i === 0 ? `p${c}a` : i === w - 1 ? `p${c}z` : `p${c}k`;
+    if (i < k) return i === 0 ? `p${c}l` : `p${c}m`;
+    return i === w - 1 ? 'per' : 'pem';
+  });
 }
 
 /**
@@ -188,6 +245,19 @@ export function createKit(resolved = null) {
   };
 
   /**
+   * A video player's progress bar: `value` of `max` played. In fallback,
+   * coloured squares up to a 🔘 knob, then ⬜ — still in colour. Not in a
+   * code span: custom emoji don't render inside one.
+   */
+  const scrubber = (value, max, { width = 10, colour = 'blue' } = {}) => {
+    const pieces = scrubberPieces(value, max, { width, colour });
+    if (ready.player) return pieces.map(e).join('');
+    const fill = SQUARE[SCRUB_COLOURS[colour] || 'b'];
+    const k = knobIndex(value, max, pieces.length);
+    return pieces.map((_, i) => (i < k ? fill : i === k ? SCRUB_KNOB : SQUARE.e)).join('');
+  };
+
+  /**
    * A row of ticks from states: 'done' | 'todo' | 'played' | 'saved' |
    * 'missed' | 'tonight'. Wrapped every `perRow` so it never wraps on a phone.
    */
@@ -216,7 +286,7 @@ export function createKit(resolved = null) {
     return ready.bar ? parts.join(' ') : `\`${parts.join(' ')}\``;
   };
 
-  return { ready, e, game, bar, splitBar, ticks, ladder };
+  return { ready, e, game, bar, splitBar, scrubber, ticks, ladder };
 }
 
 let live = createKit(null);

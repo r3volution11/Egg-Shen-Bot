@@ -12,8 +12,10 @@
  *  - contact-sheet.png every code at 64 px, plus "in context" strips on
  *                      Discord's dark and light themes at the real inline
  *                      size (22 px) and at 2× — what gets reviewed before
- *                      art ships — and a Big Trouble strip: the
- *                      expansion's icons in mock lines on both themes
+ *                      art ships — with the scrubber in every colour and
+ *                      mock /timer status and ballot lines, and a Big
+ *                      Trouble strip: the expansion's icons in mock lines
+ *                      on both themes
  *
  * Override: if assets/emojis/art/<code>.png exists it replaces the drawing
  * (see assets/emojis/README.md).
@@ -32,7 +34,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { KIT_CODES, filledSegments } from '../src/utils/emojiKit.js';
+import { KIT_CODES, filledSegments, scrubberPieces } from '../src/utils/emojiKit.js';
 import style from './emoji-styles/egg-shen.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -132,6 +134,10 @@ const THEMES = [
 ];
 const BAR_COLOURS = [['g', 'green'], ['o', 'orange'], ['y', 'gold'], ['b', 'blue'], ['p', 'purple'], ['s', 'muted']];
 const LEVELS = [0, 1, 3, 5, 7, 9, 10];
+const SCRUB_COLOURS = [['b', 'blue', 'blue'], ['y', 'gold', 'gold'], ['o', 'orange', 'orange'], ['g', 'green', 'green'], ['s', 'grey', 'grey']];
+const SCRUB_LEVELS = [0, 0.5, 2.5, 5, 7.5, 9.6, 10]; // of 10: the start, a sliver, …, nearly over, over
+/** A 10-wide scrubber, through the kit's own scrubberPieces */
+const scrub = (name, value, max = 10, width = 10) => scrubberPieces(value, max, { width, colour: name });
 const ICON_CODES = codes.filter(c => KIT_CODES[c].family === 'icon');
 const NIGHTS = ['played', 'played', 'missed', 'played', 'saved', 'played', 'played',
   'missed', 'missed', 'played', 'saved', 'played', 'played', 'tonight'];
@@ -187,6 +193,26 @@ function pill(ctx, text, x, midY, fontPx, theme) {
   ctx.textBaseline = 'middle';
   ctx.fillText(text, x + fontPx * 0.2, midY);
   return x + w;
+}
+/**
+ * ▶️ or ⏸️, drawn: the sheet's fonts have no emoji, and Discord shows the
+ * real ones (a blue key with a white glyph). Returns the x after it.
+ */
+function playGlyph(ctx, paused, x, midY, size) {
+  const s = size * 0.9;
+  const top = midY - s / 2;
+  ctx.fillStyle = '#4c8bf5';
+  ctx.beginPath(); ctx.roundRect(x, top, s, s, s * 0.18); ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  if (paused) {
+    ctx.rect(x + s * 0.3, top + s * 0.25, s * 0.14, s * 0.5);
+    ctx.rect(x + s * 0.56, top + s * 0.25, s * 0.14, s * 0.5);
+  } else {
+    ctx.moveTo(x + s * 0.34, top + s * 0.24); ctx.lineTo(x + s * 0.74, top + s * 0.5); ctx.lineTo(x + s * 0.34, top + s * 0.76); ctx.closePath();
+  }
+  ctx.fill();
+  return x + s;
 }
 function words(ctx, text, x, midY, fontPx, theme, font = SANS, colour = theme.text) {
   ctx.font = `${fontPx}px ${font}`;
@@ -255,6 +281,65 @@ function themeStrips(ctx, theme, size, top, draw) {
     label(ctx, `← with a ${Math.max(1, Math.round(size / 11))} px gap, in case a client spaces emoji apart`, x + 12, y + size / 2, { colour: theme.muted, size: 12 });
   }
   y += rowH + 8;
+
+  // The scrubber: every colour at every position, then as cards use it
+  {
+    for (let start = 0; start < SCRUB_COLOURS.length; start += perRow) {
+      const cols = SCRUB_COLOURS.slice(start, start + perRow);
+      cols.forEach(([, , name], i) => {
+        if (draw) label(ctx, `scrubber ${name}`, left + labelW + i * (barW + colGap), y + 8, { colour: theme.muted, size: 12 });
+      });
+      y += 20;
+      for (const level of SCRUB_LEVELS) {
+        if (draw) {
+          label(ctx, `${level}/10`, left, y + size / 2, { colour: theme.muted, size: 12 });
+          cols.forEach(([, , name], i) => drawRun(ctx, scrub(name, level), left + labelW + i * (barW + colGap), y, size));
+        }
+        y += rowH;
+      }
+      y += 8;
+    }
+    const mid = () => y + size / 2;
+    // /timer status, playing then paused (the heading is bold text)
+    const status = (state, scrubColour, value, left2, elapsed) => {
+      if (draw) {
+        let x = drawRun(ctx, ['clock'], left + labelW, y, size) + fontPx * 0.3;
+        words(ctx, `${state}: The Thing (1982)`, x, mid(), Math.round(fontPx * 1.15), theme, BOLD, theme.strong);
+      }
+      y += rowH;
+      if (draw) {
+        let x = left + labelW;
+        x = playGlyph(ctx, scrubColour === 'gold', x, mid(), size) + fontPx * 0.3;
+        x = drawRun(ctx, scrub(scrubColour, value, 119), x, y, size) + fontPx * 0.3;
+        pill(ctx, left2, x, mid(), fontPx, theme);
+      }
+      y += rowH;
+      if (draw) {
+        let x = left + labelW;
+        x = words(ctx, 'Elapsed: ', x, mid(), fontPx, theme, BOLD, theme.strong);
+        x = words(ctx, `${elapsed}    `, x, mid(), fontPx, theme);
+        x = words(ctx, 'Duration: ', x, mid(), fontPx, theme, BOLD, theme.strong);
+        words(ctx, '1h 59m', x, mid(), fontPx, theme);
+      }
+      y += rowH + 4;
+    };
+    if (draw) label(ctx, 'status', left, y + size / 2, { colour: theme.muted, size: 12 });
+    status('Timer', 'blue', 42, '1h 17m left', '42m 10s');
+    status('Paused', 'gold', 42, '1h 17m left', '42m 10s');
+    // a ballot's time left: plenty, under half, the last stretch, closed
+    if (draw) label(ctx, 'ballot', left, y + size / 2, { colour: theme.muted, size: 12 });
+    for (const [colour, value, text] of [['green', 3, '17h left'], ['gold', 14, '6h left'], ['orange', 19, '45m left'], ['grey', 20, 'closed']]) {
+      if (draw) {
+        let x = left + labelW;
+        x = drawRun(ctx, ['ballot'], x, y, size) + fontPx * 0.25;
+        x = words(ctx, 'Voting closes in … ', x, mid(), fontPx, theme);
+        x = drawRun(ctx, scrub(colour, value, 20), x, y, size) + fontPx * 0.3;
+        pill(ctx, text, x, mid(), fontPx, theme);
+      }
+      y += rowH;
+    }
+    y += 8;
+  }
 
   // Ticks: the 14-night row as two rows of 7, and done / not-yet
   if (draw) label(ctx, 'nights', left, y + size / 2, { colour: theme.muted, size: 12 });
@@ -416,7 +501,7 @@ const CELL = 64;
 const CELL_W = 96;
 const CELL_H = CELL + 30;
 const perLine = Math.floor((SHEET_W - 2 * PAD - 40) / CELL_W);
-const families = ['bar', 'tick', 'icon'];
+const families = ['bar', 'player', 'tick', 'icon'];
 const groupRows = families.map(f => Math.ceil(codes.filter(c => KIT_CODES[c].family === f).length / perLine));
 const gridH = 60 + groupRows.reduce((a, n) => a + n * CELL_H + 34, 0);
 
@@ -439,7 +524,7 @@ ctx.fill();
 label(ctx, 'Every code at 64 px (the 128 px upload, halved), on mid-grey', PAD + 20, y + 28, { font: BOLD, size: 15, colour: '#1e1f22' });
 y += 60;
 for (const family of families) {
-  label(ctx, `${family}s`, PAD + 20, y + 8, { font: BOLD, size: 13, colour: '#2b2d31' });
+  label(ctx, family === 'player' ? 'scrubber' : `${family}s`, PAD + 20, y + 8, { font: BOLD, size: 13, colour: '#2b2d31' });
   y += 26;
   const list = codes.filter(c => KIT_CODES[c].family === family);
   list.forEach((code, i) => {

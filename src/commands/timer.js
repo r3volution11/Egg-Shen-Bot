@@ -1,5 +1,6 @@
 import { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder } from 'discord.js';
 import { startTimer, stopTimer, getTimerStatus, adjustTimerDuration, disableTimerAutostop, pauseTimer, resumeTimer, clampTimerDuration, canControlTimerPauseStop, formatDurationHuman, formatMinutesHuman, canSetTimerTitle, setTimerTitle } from '../utils/timerManager.js';
+import { timerScrubber, startScrubber } from '../utils/timeProgress.js';
 import { loadGuildConfig, isAdmin, getAutoDetectMode, getEpisodeBufferMinutes } from '../utils/guildConfig.js';
 import { searchMovies, searchTVShows, getMovieDetails, getTVShowDetails, getMovieAlternativeTitles, getTVAlternativeTitles, getSeasonDetails, sumEpisodeRuntimes, getPosterUrl, getBackdropUrl } from '../services/tmdbService.js';
 import { searchBoardGames, getBoardGameDetails } from '../services/bggService.js';
@@ -1446,12 +1447,19 @@ export async function execute(interaction) {
         stats.push(`**Duration:** ${formatMinutesHuman(timer.duration)}`);
       }
 
+      // A video player's scrubber between the heading and the numbers, but
+      // only for a real duration (timerScrubber returns null otherwise, for
+      // the same reason Duration is left out above). A snapshot: nothing
+      // edits this reply as the film runs.
+      const scrubber = timerScrubber(timer);
+
       const embed = new EmbedBuilder()
         .setColor(timer.paused ? 0xFFA500 : (timer.isExpired ? 0xFF0000 : 0x5865F2))
-        .setDescription(
-          `### ${state}${timer.label ? `: ${timer.label}` : ''}\n` +
-          stats.join('\u2003')
-        );
+        .setDescription([
+          `### ${state}${timer.label ? `: ${timer.label}` : ''}`,
+          scrubber,
+          stats.join('\u2003'),
+        ].filter(Boolean).join('\n'));
 
       await interaction.reply({ embeds: [embed], ephemeral: !isPublic });
     } else {
@@ -2007,11 +2015,16 @@ export async function startTimerCountdown(interaction, channelId, userId, userna
         });
       }
 
+      // The scrubber at 0:00 shows how long the film runs. This card is
+      // never edited (Doug's call: the live position is /timer status's
+      // job), so it doesn't pretend to track anything. Real durations only.
+      const startBar = duration && !isFallbackDuration ? startScrubber(duration) : null;
+
       const embed = new EmbedBuilder()
         .setColor(0x00FF00)
         .setTitle('▶️  NOW PLAYING')
         .setDescription(
-          `${label ? `## ${label}` : '## Watch Party'}\n**The timer is running.**`
+          `${label ? `## ${label}` : '## Watch Party'}\n**The timer is running.**${startBar ? `\n${startBar}` : ''}`
         )
         .addFields(timerFields)
         .setFooter({ text: (duration && !isFallbackDuration) ? 'Timer will auto-stop when complete' : 'Use /timer stop to end the timer' })

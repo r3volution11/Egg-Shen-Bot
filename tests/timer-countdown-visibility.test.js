@@ -93,9 +93,9 @@ function makeInteraction() {
   };
 }
 
-async function runCountdown(interaction, { label = 'Halloween', media = null } = {}) {
+async function runCountdown(interaction, { label = 'Halloween', media = null, duration = 100 } = {}) {
   const promise = startTimerCountdown(
-    interaction, 'channel-1', 'user-1', 'tester', label, 100, 'modern', {}, false, media
+    interaction, 'channel-1', 'user-1', 'tester', label, duration, 'modern', {}, false, media
   );
   await jest.advanceTimersByTimeAsync(15000);
   await promise;
@@ -252,6 +252,43 @@ describe('the countdown produces real notifications', () => {
     // A mention inside an embed never notifies anyone — it has to be content.
     expect(started.content).toContain('<@user-1>');
     expect(started.content).toContain('Halloween');
+  });
+});
+
+describe('the NOW PLAYING card shows how long it runs', () => {
+  const nowPlaying = (interaction) => sends(interaction).filter(s => s?.embeds?.length).at(-1).embeds[0].data;
+
+  test('a scrubber at 0:00 with the runtime beside it', async () => {
+    const interaction = makeInteraction();
+    await runCountdown(interaction, { duration: 119 });
+
+    // The kit is in fallback in tests: the knob at the start, then the groove
+    expect(nowPlaying(interaction).description.split('\n')).toEqual([
+      '## Halloween',
+      '**The timer is running.**',
+      '▶️ 🔘⬜⬜⬜⬜⬜⬜⬜⬜⬜ `1h 59m`',
+    ]);
+  });
+
+  test('no scrubber when the length is only the auto-stop backstop', async () => {
+    // Nothing typed, nothing detected: the 6-hour cap isn't the film's length
+    const interaction = makeInteraction();
+    await runCountdown(interaction, { duration: null });
+
+    const description = nowPlaying(interaction).description;
+    expect(description).not.toContain('🔘');
+    expect(description).not.toContain('`6h`');
+    expect(description.split('\n')).toHaveLength(2);
+  });
+
+  test('the card is posted once and never edited to move the knob', async () => {
+    // Doug's call: the live position is /timer status's job
+    const interaction = makeInteraction();
+    await runCountdown(interaction, { duration: 119 });
+    await jest.advanceTimersByTimeAsync(10 * 60_000);
+
+    const editedCards = interaction._message.edit.mock.calls.filter(c => c[0]?.embeds?.[0]?.data?.title?.includes('NOW PLAYING'));
+    expect(editedCards).toEqual([]);
   });
 });
 

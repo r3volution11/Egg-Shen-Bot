@@ -9,6 +9,42 @@ All notable changes to Egg Shen Bot will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 2.77.0 - 2026-12-12
+
+### Added
+- **`/timer status` shows a progress bar like a video player's.** Between the title and the numbers, a bar fills up to a round knob at how far in you are, with the time left beside it: `▶️ ━━━━━━━●────────────── 1h 17m left`. It's blue while the film plays, gold with ⏸️ while paused (held where you paused; time on a break never moves it), and orange once the timer passes its duration.
+- **The NOW PLAYING card shows how long the film runs** as an empty bar with the runtime beside it. It isn't updated as the film plays; run `/timer status` to see how far in you are.
+- The bar only appears when the bot knows the real runtime, from a title lookup or a duration you typed. A timer running on the server's auto-stop cap shows elapsed time alone, as before.
+- The bar is drawn in the bot's own art style, a carved stone track filling with energy. The pieces upload themselves the first time the bot restarts after the update. Until then it shows as coloured squares with a 🔘 knob.
+
+### Developer
+- **Kit:** a new `player` family of 27 codes in `src/utils/emojiKit.js`, named `p{colour}{part}`:
+  - colours g, y, o, b, s
+  - parts: `l`/`m` filled, `k` knob on a middle segment, `a` knob on the left cap, `z` knob on the right cap
+  - the groove pieces `pem`/`per`
+- **Why its own family:** servers already had every bar uploaded, and putting the scrubber in `bar` would have dropped their bars to plain squares while its pieces uploaded.
+- **New exports:** `kit.scrubber(value, max, { width, colour })`, `knobIndex()` and `scrubberPieces()`. The build script uses `scrubberPieces()` too, so the contact sheet shows exactly what the bot posts.
+- **Knob position:** the first segment at the start, the last only once it's over, otherwise the nearest.
+- **Art:**
+  - `scrubber()` and `scrubKnob()` in `scripts/emoji-styles/egg-shen.js`.
+  - `createStyle` (`common.js`) generates the codes.
+  - The contact sheet gains a scrubber section: every colour at seven positions, plus mock `/timer status` and ballot lines on both themes.
+- **`src/utils/timeProgress.js`** (new):
+  - `timerScrubber(status)` uses `elapsedMs`, never `now - startTime`, and returns null for a fallback duration.
+  - `startScrubber(minutes)` is for the NOW PLAYING card.
+  - `windowScrubber(start, end)` and `urgencyColour()` are for voting windows. These are not wired up yet; that's the next release.
+- **Wired in:** `/timer status` and the NOW PLAYING card in `src/commands/timer.js`. No new message edits anywhere.
+- **Tests:**
+  - `tests/time-progress.test.js` (new).
+  - Scrubber cases in `tests/emoji-kit.test.js`.
+  - A seam test for the scrubber pieces in `tests/emoji-art.test.js`.
+  - An upgrade test in `tests/emoji-sync.test.js`: old families stay drawn while the new one uploads.
+  - The real `/timer status` in `tests/timer-status-format.test.js`, including paused time not moving the knob.
+  - The real countdown's NOW PLAYING card in `tests/timer-countdown-visibility.test.js`.
+- **Break-tested (5):** merging the families, a knob touching a piece's edge, counting paused time, and drawing a bar for the fallback duration (on status and on NOW PLAYING).
+- **Docs:** `docs/commands/watch-party.md` and `assets/emojis/README.md`.
+- **Deploy:** no command changes. Restart only. The 27 new emojis upload on startup; the log should end at `[EmojiKit] Ready: 112`.
+
 ## 2.76.3 - 2026-11-12
 
 ### Changed

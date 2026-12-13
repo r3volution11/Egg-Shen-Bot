@@ -1,6 +1,7 @@
 # The emoji kit's art
 
-The small icons on the bot's cards: bar segments, ticks, the nights row,
+The small icons on the bot's cards: bar segments, the scrubber (a video
+player's progress bar, in five colours), ticks, the nights row,
 medals, game icons, Glovebox items, and the Big Trouble set (the
 Six-Demon Bag's six elements, Chi, the honours, the bosses and the
 expansion's happenings). Every code in `KIT_CODES`
@@ -101,6 +102,14 @@ shown, and can't change an uploaded emoji's image. So:
 1. Add the code to `KIT_CODES` in `src/utils/emojiKit.js`. It needs a family
    and a plain-emoji fallback, and a name of 1–6 lowercase letters or digits.
 2. Add its painter to the `icons` in `scripts/emoji-styles/egg-shen.js`.
+   Bar and scrubber pieces aren't listed there: `createStyle` (`common.js`)
+   generates their codes from `bar()` and `scrubber()`, so a new colour is
+   added in `emojiKit.js` and `common.js` together.
+
+A new *family* (like the scrubber's `player`) switches on only when every
+one of its codes is uploaded, without affecting the others. That's why the
+scrubber isn't part of `bar`: servers that already had every bar would
+have dropped back to plain squares while its new pieces uploaded.
 3. Run `npm run build:emojis` and commit `assets/emojis/`.
 
 The build refuses to run, and the test fails, until every code has a

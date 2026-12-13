@@ -125,6 +125,168 @@
     "fallback": "⬜",
     "source": "drawn"
   },
+  "pgl": {
+    "hash": "cd32",
+    "family": "player",
+    "fallback": "🟩",
+    "source": "drawn"
+  },
+  "pgm": {
+    "hash": "78a8",
+    "family": "player",
+    "fallback": "🟩",
+    "source": "drawn"
+  },
+  "pgk": {
+    "hash": "a37e",
+    "family": "player",
+    "fallback": "🔘",
+    "source": "drawn"
+  },
+  "pga": {
+    "hash": "9380",
+    "family": "player",
+    "fallback": "🔘",
+    "source": "drawn"
+  },
+  "pgz": {
+    "hash": "7cfe",
+    "family": "player",
+    "fallback": "🔘",
+    "source": "drawn"
+  },
+  "pyl": {
+    "hash": "91fa",
+    "family": "player",
+    "fallback": "🟨",
+    "source": "drawn"
+  },
+  "pym": {
+    "hash": "ea73",
+    "family": "player",
+    "fallback": "🟨",
+    "source": "drawn"
+  },
+  "pyk": {
+    "hash": "b8c6",
+    "family": "player",
+    "fallback": "🔘",
+    "source": "drawn"
+  },
+  "pya": {
+    "hash": "ad67",
+    "family": "player",
+    "fallback": "🔘",
+    "source": "drawn"
+  },
+  "pyz": {
+    "hash": "bd28",
+    "family": "player",
+    "fallback": "🔘",
+    "source": "drawn"
+  },
+  "pol": {
+    "hash": "32b5",
+    "family": "player",
+    "fallback": "🟧",
+    "source": "drawn"
+  },
+  "pom": {
+    "hash": "6950",
+    "family": "player",
+    "fallback": "🟧",
+    "source": "drawn"
+  },
+  "pok": {
+    "hash": "49b1",
+    "family": "player",
+    "fallback": "🔘",
+    "source": "drawn"
+  },
+  "poa": {
+    "hash": "2e77",
+    "family": "player",
+    "fallback": "🔘",
+    "source": "drawn"
+  },
+  "poz": {
+    "hash": "387e",
+    "family": "player",
+    "fallback": "🔘",
+    "source": "drawn"
+  },
+  "pbl": {
+    "hash": "a1ff",
+    "family": "player",
+    "fallback": "🟦",
+    "source": "drawn"
+  },
+  "pbm": {
+    "hash": "0254",
+    "family": "player",
+    "fallback": "🟦",
+    "source": "drawn"
+  },
+  "pbk": {
+    "hash": "59e2",
+    "family": "player",
+    "fallback": "🔘",
+    "source": "drawn"
+  },
+  "pba": {
+    "hash": "316e",
+    "family": "player",
+    "fallback": "🔘",
+    "source": "drawn"
+  },
+  "pbz": {
+    "hash": "5a83",
+    "family": "player",
+    "fallback": "🔘",
+    "source": "drawn"
+  },
+  "psl": {
+    "hash": "5626",
+    "family": "player",
+    "fallback": "⬜",
+    "source": "drawn"
+  },
+  "psm": {
+    "hash": "d19c",
+    "family": "player",
+    "fallback": "⬜",
+    "source": "drawn"
+  },
+  "psk": {
+    "hash": "5723",
+    "family": "player",
+    "fallback": "🔘",
+    "source": "drawn"
+  },
+  "psa": {
+    "hash": "1f91",
+    "family": "player",
+    "fallback": "🔘",
+    "source": "drawn"
+  },
+  "psz": {
+    "hash": "5736",
+    "family": "player",
+    "fallback": "🔘",
+    "source": "drawn"
+  },
+  "pem": {
+    "hash": "1151",
+    "family": "player",
+    "fallback": "⬜",
+    "source": "drawn"
+  },
+  "per": {
+    "hash": "cd68",
+    "family": "player",
+    "fallback": "⬜",
+    "source": "drawn"
+  },
   "tk1": {
     "hash": "136d",
     "family": "tick",
