@@ -512,6 +512,7 @@ These are separate from the bot's [rate limits for commands](/features/rate-limi
 
 - ✅ Discord OAuth authentication (no passwords stored)
 - ✅ Session-based login (24-hour expiration), with a signed cookie: it can't be edited or forged to claim another member
+- ✅ Each login is tied to the browser that started it, with a one-time value in a cookie that lasts 10 minutes. Nobody can send a member a link that logs them in as someone else
 - ✅ Requests are made as whoever is logged in; the form can't submit on someone else's behalf
 - ✅ HTTP-only cookies, marked secure when `NODE_ENV=production`
 - ✅ CORS protection
@@ -713,6 +714,7 @@ This checks `DISCORD_CLIENT_SECRET` and the fallback `OAUTH_REDIRECT_URI`.
 - ✅ Check `DISCORD_CLIENT_SECRET` is set correctly in `.env`
 - ✅ Check the redirect URI in the Discord Developer Portal
 - ✅ Logins last 24 hours, and changing `SESSION_SECRET` signs everyone out: log in again
+- ✅ **"This login link has expired"** means the login took more than 10 minutes on Discord's page, or finished in a different browser from the one that started it (this can happen on a phone when the Discord app takes over the login and hands back to another browser). Start again from the form in one browser. The bot's log shows `[OAuth] Login callback with a state this browser didn't start` for each one; a few a month with no complaints are security scanners revisiting members' login links, and harmless
 - ✅ Clear browser cookies and try again
 - ✅ Check the bot's logs for OAuth errors
 

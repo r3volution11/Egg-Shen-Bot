@@ -9,6 +9,39 @@ All notable changes to Egg Shen Bot will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 2.77.1 - 2026-12-13
+
+### Fixed
+- **A login link that can't be finished now says so.** The event-request form's Discord login used to answer a broken or expired link with a bare "Authentication failed" error. It now shows a short page explaining that the link has expired and linking back to the form to log in again.
+- **Each login is tied to the browser that started it.** Before, someone could finish a login with their own Discord account and send a member the last link. Opening it would log the member into the form as the other person. Now the link only works in the browser that pressed **Log in**, and only for 10 minutes.
+- **Cancelling on Discord's login screen** takes you back to the form instead of an error page.
+
+### Developer
+- **What was in the logs:**
+  - Shudder's error log had two `[OAuth] Callback error: SyntaxError … is not valid JSON` 500s from `src/api/server.js`.
+  - nginx showed one of them: a member's callback URL replayed 10 seconds after their real login succeeded, with every letter and digit randomised (`iss=kPmVQ://TITjAnY.Scm` is `https://discord.com`).
+  - The scrambled `state` decodes to exactly the logged garbage, and the request came from a residential IP with a spoofed user agent. This looks like a security tool that revisits links with their tokens randomised.
+  - All six real logins in nginx's 14 days succeeded, each starting and finishing in the same browser. No member was affected.
+- **The real gaps:**
+  - The callback parsed `state` without a guard.
+  - `state` was bare base64 JSON, identical for every login to a server and tied to nothing (login CSRF).
+  - It went into the authorize URL without encoding. Latent: neither live state contained `+` or `/`.
+- **`src/utils/oauthState.js` (new):**
+  - `createOAuthState` adds a random nonce, returned as base64url.
+  - The login start sets the nonce in an `oauth_state` cookie: httpOnly, SameSite=Lax (still sent on the top-level redirect back from discord.com), path `/api/auth/discord`, 10 minutes.
+  - `readOAuthState` returns null unless the state parses, the `origin` is a bare http(s) origin and the nonce matches the cookie (timingSafeEqual).
+- **The callback:**
+  - Clears the cookie.
+  - Answers null with a 400 static HTML page and one `console.warn` line (no stack).
+  - Sends `error=access_denied` with a valid state back to the form.
+  - Still returns 500 for a genuine failure talking to Discord.
+- **Tests:**
+  - `tests/oauth-state.test.js` (new): the exact scrambled request from the log, login CSRF (another login's state with the member's own cookie), no cookie, cancel, the cookie's attributes, and malformed states. These go through the real routes and assert who ends up logged in.
+  - `tests/oauthDomainAwareness.test.js` now starts each login through the real `/api/auth/discord`, carrying its cookie.
+- **Break-tested (3):** skipping the nonce check, restoring the old unguarded parse (500 again), and not setting the cookie.
+- **Docs:** `docs/features/event-requests.md`, under Security Features and Login Not Working.
+- **Deploy:** no command or front-end changes. Restart only. A login in progress during the restart gets the "log in again" page once.
+
 ## 2.77.0 - 2026-12-12
 
 ### Added

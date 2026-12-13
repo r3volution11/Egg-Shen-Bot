@@ -107,17 +107,34 @@ describe('GET /api/auth/discord/callback — redirects back to the originating d
     });
   }
 
-  function makeState({ guildId = 'guild-1', origin } = {}) {
-    return Buffer.from(JSON.stringify({ guildId, origin })).toString('base64');
+  /**
+   * Start a real login on `host`, as the form's Log in button does: the
+   * state Discord hands back to the callback, and the login cookie the
+   * browser now holds. The callback accepts a state only alongside the
+   * cookie from the same start (oauthState.js).
+   */
+  async function startLogin(host) {
+    const request = await import('supertest');
+    const response = await request.default(app)
+      .get('/api/auth/discord?guildId=guild-1')
+      .set('Host', host)
+      .set('X-Forwarded-Proto', 'https');
+    const state = new URL(response.headers.location).searchParams.get('state');
+    const cookie = response.headers['set-cookie'].find(c => c.startsWith('oauth_state=')).split(';')[0];
+    return { state, cookie };
+  }
+
+  async function callback({ state, cookie }) {
+    const request = await import('supertest');
+    return request.default(app)
+      .get(`/api/auth/discord/callback?code=fake-code&state=${encodeURIComponent(state)}`)
+      .set('Cookie', cookie);
   }
 
   test('a successful login redirects back to the domain the flow started on, not a different one', async () => {
     mockDiscordApiSuccess();
-    const request = await import('supertest');
 
-    const state = makeState({ origin: 'https://dev.example.com' });
-    const response = await request.default(app)
-      .get(`/api/auth/discord/callback?code=fake-code&state=${state}`);
+    const response = await callback(await startLogin('dev.example.com'));
 
     expect(response.status).toBe(302);
     expect(response.headers.location).toMatch(/^https:\/\/dev\.example\.com\?/);
@@ -125,21 +142,16 @@ describe('GET /api/auth/discord/callback — redirects back to the originating d
 
   test('a different origin in state redirects back to that different domain', async () => {
     mockDiscordApiSuccess();
-    const request = await import('supertest');
 
-    const state = makeState({ origin: 'https://example.com' });
-    const response = await request.default(app)
-      .get(`/api/auth/discord/callback?code=fake-code&state=${state}`);
+    const response = await callback(await startLogin('example.com'));
 
     expect(response.headers.location).toMatch(/^https:\/\/example\.com\?/);
   });
 
   test('the token-exchange redirect_uri matches the same origin used at the authorize step', async () => {
     mockDiscordApiSuccess();
-    const request = await import('supertest');
 
-    const state = makeState({ origin: 'https://dev.example.com' });
-    await request.default(app).get(`/api/auth/discord/callback?code=fake-code&state=${state}`);
+    await callback(await startLogin('dev.example.com'));
 
     const tokenCall = global.fetch.mock.calls.find(call => call[0] === 'https://discord.com/api/oauth2/token');
     expect(tokenCall).toBeDefined();
@@ -149,11 +161,11 @@ describe('GET /api/auth/discord/callback — redirects back to the originating d
 
   test('falls back to OAUTH_REDIRECT_URI/FORM_URL when state has no origin (older links / local dev)', async () => {
     mockDiscordApiSuccess();
-    const request = await import('supertest');
-
-    const state = makeState({ origin: undefined });
-    const response = await request.default(app)
-      .get(`/api/auth/discord/callback?code=fake-code&state=${state}`);
+    // A real request always has a Host, so a state with no origin can only
+    // be made directly; its cookie is the matching nonce
+    const { createOAuthState } = await import('../src/utils/oauthState.js');
+    const { state, nonce } = createOAuthState({ guildId: 'guild-1', origin: null });
+    const response = await callback({ state, cookie: `oauth_state=${nonce}` });
 
     expect(response.status).toBe(302);
     // Falls back to whatever FORM_URL/localhost default the process has,

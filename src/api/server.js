@@ -26,6 +26,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { getEventRequestGuidance } from '../utils/eventRequestGuidance.js';
 import { signSession, readSession, SESSION_COOKIE, SESSION_MAX_AGE_MS } from '../utils/sessionCookie.js';
+import { createOAuthState, readOAuthState, OAUTH_STATE_COOKIE, OAUTH_STATE_MAX_AGE_MS, OAUTH_STATE_COOKIE_PATH } from '../utils/oauthState.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -148,6 +149,24 @@ async function loadEventChannelSelections() {
  * @param {Client} client - Discord.js client instance
  * @returns {express.Application} Express app instance
  */
+/**
+ * What a browser gets from the login callback when the login can't be
+ * finished: a plain page saying so, with a way back. The link is relative
+ * because the form is served from the root of the domain the callback is
+ * on; nothing from the request is echoed into the page.
+ */
+function loginProblemPage() {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Log in again</title></head>
+<body style="font-family: system-ui, sans-serif; max-width: 32rem; margin: 4rem auto; padding: 0 1rem; line-height: 1.5;">
+<h1 style="font-size: 1.4rem;">This login link has expired</h1>
+<p>It's more than 10 minutes old, or it was started in a different browser. Go back to the form and log in with Discord again.</p>
+<p><a href="/">Back to the form</a></p>
+</body>
+</html>`;
+}
+
 export function createApiServer(client) {
   const app = express();
   
@@ -333,30 +352,58 @@ export function createApiServer(client) {
 
     // Store guildId and the originating domain in state so the callback
     // (which may be hit by Discord regardless of which domain started the
-    // flow) knows where to redirect the user back to.
-    const state = Buffer.from(JSON.stringify({ guildId, origin })).toString('base64');
+    // flow) knows where to redirect the user back to. The state also carries
+    // a nonce that's set in a cookie here, so the callback accepts it only
+    // from this browser (oauthState.js: login CSRF).
+    const { state, nonce } = createOAuthState({ guildId, origin });
+    res.cookie(OAUTH_STATE_COOKIE, nonce, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      // Lax still sends it on the top-level redirect back from discord.com
+      sameSite: 'lax',
+      maxAge: OAUTH_STATE_MAX_AGE_MS,
+      path: OAUTH_STATE_COOKIE_PATH,
+    });
 
-    const authUrl = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&redirect_uri=${redirectUri}&response_type=code&scope=${scope}&state=${state}`;
+    const authUrl = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&redirect_uri=${redirectUri}&response_type=code&scope=${scope}&state=${encodeURIComponent(state)}`;
 
     res.redirect(authUrl);
   });
   
   // Discord OAuth - Handle callback
   app.get('/api/auth/discord/callback', async (req, res) => {
-    const { code, state } = req.query;
-    
-    if (!code) {
+    const { code, state, error } = req.query;
+
+    // The nonce is single-use: whatever happens next, this login is over
+    const nonce = req.cookies[OAUTH_STATE_COOKIE];
+    res.clearCookie(OAUTH_STATE_COOKIE, { path: OAUTH_STATE_COOKIE_PATH });
+
+    if (!code && !error) {
       return res.status(400).send('Authorization code missing');
     }
-    
+
+    // Decode state to get guildId and the domain the login flow started
+    // on — needed so this callback (which Discord always hits at whatever
+    // redirect_uri was used to start the flow) sends the user back to the
+    // SAME domain, not a different one this bot process also happens to
+    // serve. Null when this browser didn't start this login: a link from
+    // someone else, one that sat past the cookie's 10 minutes, or a link
+    // replayed with its values scrambled, which is what Shudder's logs
+    // showed (a 500 and a stack trace each time, before this).
+    const login = readOAuthState(state, nonce);
+    if (!login) {
+      console.warn(`[OAuth] Login callback with a state this browser didn't start (${nonce ? 'nonce mismatch or malformed state' : 'no login cookie'}); asked to log in again`);
+      return res.status(400).type('html').send(loginProblemPage());
+    }
+    const { guildId, origin } = login;
+    const formUrl = origin || process.env.FORM_URL || 'http://localhost:8080';
+
+    // Cancelled on Discord's consent screen: back to the form, still logged out
+    if (!code) {
+      return res.redirect(formUrl);
+    }
+
     try {
-      // Decode state to get guildId and the domain the login flow started
-      // on — needed so this callback (which Discord always hits at
-      // whatever redirect_uri was used to start the flow) sends the user
-      // back to the SAME domain, not a different one this bot process also
-      // happens to serve.
-      const { guildId, origin } = JSON.parse(Buffer.from(state, 'base64').toString());
-      const formUrl = origin || process.env.FORM_URL || 'http://localhost:8080';
       const redirectUri = origin
         ? `${origin}/api/auth/discord/callback`
         : (process.env.OAUTH_REDIRECT_URI || 'http://localhost:3000/api/auth/discord/callback');
